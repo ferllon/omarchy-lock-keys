@@ -30,6 +30,21 @@ Item {
   property bool usingHyprctlFallback: false
   property bool discoveryDone: false
 
+  readonly property int discoverTimeoutMs: 2500
+  readonly property int hyprTimeoutMs: 2500
+  readonly property int maxDiscoverBytes: 16384
+  readonly property int maxDiscoverEntries: 64
+  readonly property int maxHyprBytes: 262144
+
+  property string discoverBuffer: ""
+  property int discoverBytes: 0
+  property bool discoverAborted: false
+  property int rediscoverFailures: 0
+
+  property string hyprBuffer: ""
+  property int hyprBytes: 0
+  property bool hyprAborted: false
+
   readonly property string pluginId: root.manifest && root.manifest.id ? String(root.manifest.id) : "ferllon.lock-keys"
   readonly property string shellJsonPath: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/omarchy/shell.json"
 
@@ -72,10 +87,20 @@ Item {
 
   function discoverLeds() {
     if (discoverProc.running) return
+    discoverBuffer = ""
+    discoverBytes = 0
+    discoverAborted = false
+    discoverWatchdog.restart()
     discoverProc.running = true
   }
 
-  function scheduleRediscover() {
+  function scheduleRediscover(isFailure) {
+    if (isFailure === true) {
+      rediscoverFailures = Math.min(6, rediscoverFailures + 1)
+      rediscoverTimer.interval = Math.min(60000, 1500 * Math.pow(2, rediscoverFailures - 1))
+    } else {
+      rediscoverTimer.interval = 1500
+    }
     if (!rediscoverTimer.running) rediscoverTimer.start()
   }
 
@@ -131,6 +156,10 @@ Item {
 
   function sampleHyprctl() {
     if (hyprDevicesProc.running) return
+    hyprBuffer = ""
+    hyprBytes = 0
+    hyprAborted = false
+    hyprWatchdog.restart()
     hyprDevicesProc.running = true
   }
 
@@ -170,52 +199,128 @@ Item {
 
   Process {
     id: discoverProc
-    command: ["find", "/sys/class/leds", "-maxdepth", "1", "(", "-name", "*::capslock", "-o", "-name", "*::numlock", ")"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var lines = this.text.split("\n")
-        var caps = []
-        var nums = []
-        for (var i = 0; i < lines.length; i++) {
-          var line = lines[i].trim()
-          if (!line) continue
-          if (line.indexOf("/sys/class/leds/") !== 0) continue
-          if (line.endsWith("::capslock")) caps.push(line + "/brightness")
-          else if (line.endsWith("::numlock")) nums.push(line + "/brightness")
+    command: ["timeout", "-k", "1s", "2s", "find", "/sys/class/leds", "-maxdepth", "1", "(", "-name", "*::capslock", "-o", "-name", "*::numlock", ")"]
+    stdout: SplitParser {
+      splitMarker: ""
+      onRead: function(chunk) {
+        if (root.discoverAborted) return
+        var text = String(chunk || "")
+        root.discoverBytes += text.length
+        if (root.discoverBytes > root.maxDiscoverBytes) {
+          root.discoverAborted = true
+          root.discoverBuffer = ""
+          discoverProc.running = false
+          return
         }
-        caps.sort()
-        nums.sort()
-        root.capsLedPaths = caps
-        root.numLedPaths = nums
-        root.usingHyprctlFallback = (caps.length === 0 && nums.length === 0)
-        root.discoveryDone = true
-        if (root.usingHyprctlFallback) root.sampleHyprctl()
-        else root.sampleSysfsLeds()
+        root.discoverBuffer += text
       }
+    }
+    onExited: function(exitCode) {
+      discoverWatchdog.stop()
+      var aborted = root.discoverAborted
+      var raw = root.discoverBuffer
+      root.discoverBuffer = ""
+      root.discoverBytes = 0
+      root.discoverAborted = false
+
+      if (aborted || exitCode !== 0) {
+        if (!root.discoveryDone) {
+          root.usingHyprctlFallback = (root.capsLedPaths.length === 0 && root.numLedPaths.length === 0)
+          root.discoveryDone = true
+          if (root.usingHyprctlFallback) root.sampleHyprctl()
+        }
+        root.scheduleRediscover(true)
+        return
+      }
+
+      root.rediscoverFailures = 0
+      var lines = raw.split("\n")
+      var caps = []
+      var nums = []
+      for (var i = 0; i < lines.length && (caps.length + nums.length) < root.maxDiscoverEntries; i++) {
+        var line = lines[i].trim()
+        if (!line) continue
+        if (line.indexOf("/sys/class/leds/") !== 0) continue
+        if (line.endsWith("::capslock")) caps.push(line + "/brightness")
+        else if (line.endsWith("::numlock")) nums.push(line + "/brightness")
+      }
+      caps.sort()
+      nums.sort()
+      root.capsLedPaths = caps
+      root.numLedPaths = nums
+      root.usingHyprctlFallback = (caps.length === 0 && nums.length === 0)
+      root.discoveryDone = true
+      if (root.usingHyprctlFallback) root.sampleHyprctl()
+      else root.sampleSysfsLeds()
+    }
+  }
+
+  Timer {
+    id: discoverWatchdog
+    interval: root.discoverTimeoutMs
+    repeat: false
+    onTriggered: {
+      if (!discoverProc.running) return
+      root.discoverAborted = true
+      root.discoverBuffer = ""
+      discoverProc.running = false
     }
   }
 
   Process {
     id: hyprDevicesProc
-    command: ["hyprctl", "devices", "-j"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try {
-          var data = JSON.parse(this.text)
-          var keyboards = data && Array.isArray(data.keyboards) ? data.keyboards : []
-          var capsOn = false
-          var numOn = false
-          for (var i = 0; i < keyboards.length; i++) {
-            var kb = keyboards[i]
-            if (!kb) continue
-            if (kb.capsLock === true) capsOn = true
-            if (kb.numLock === true) numOn = true
-          }
-          root.applyState(capsOn, numOn)
-        } catch (e) {
-          // Ignore malformed/partial hyprctl output.
+    command: ["timeout", "-k", "1s", "2s", "hyprctl", "devices", "-j"]
+    stdout: SplitParser {
+      splitMarker: ""
+      onRead: function(chunk) {
+        if (root.hyprAborted) return
+        var text = String(chunk || "")
+        root.hyprBytes += text.length
+        if (root.hyprBytes > root.maxHyprBytes) {
+          root.hyprAborted = true
+          root.hyprBuffer = ""
+          hyprDevicesProc.running = false
+          return
         }
+        root.hyprBuffer += text
       }
+    }
+    onExited: function(exitCode) {
+      hyprWatchdog.stop()
+      var aborted = root.hyprAborted
+      var raw = root.hyprBuffer
+      root.hyprBuffer = ""
+      root.hyprBytes = 0
+      root.hyprAborted = false
+
+      if (aborted || exitCode !== 0 || !raw) return
+      try {
+        var data = JSON.parse(raw)
+        var keyboards = data && Array.isArray(data.keyboards) ? data.keyboards : []
+        var capsOn = false
+        var numOn = false
+        for (var i = 0; i < keyboards.length; i++) {
+          var kb = keyboards[i]
+          if (!kb) continue
+          if (kb.capsLock === true) capsOn = true
+          if (kb.numLock === true) numOn = true
+        }
+        root.applyState(capsOn, numOn)
+      } catch (e) {
+        // Ignore malformed/partial hyprctl output.
+      }
+    }
+  }
+
+  Timer {
+    id: hyprWatchdog
+    interval: root.hyprTimeoutMs
+    repeat: false
+    onTriggered: {
+      if (!hyprDevicesProc.running) return
+      root.hyprAborted = true
+      root.hyprBuffer = ""
+      hyprDevicesProc.running = false
     }
   }
 
