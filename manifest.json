@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "ferllon.lock-keys",
+  "name": "Lock Keys",
+  "version": "1.0.0",
+  "author": "ferllon",
+  "license": "MIT",
+  "description": "Bar indicator and native OSD notifications for Caps Lock and Num Lock",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Lock Keys",
+    "description": "Shows Caps Lock and Num Lock status in the bar and triggers native OSD alerts",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "showOsd": true,
+      "osdDuration": 1200,
+      "showCaps": true,
+      "showNum": true,
+      "onlyWhenActive": true,
+      "style": "icons"
+    },
+    "schema": [
+      {
+        "key": "showOsd",
+        "type": "boolean",
+        "label": "Show on-screen notifications",
+        "defaultValue": true
+      },
+      {
+        "key": "osdDuration",
+        "type": "integer",
+        "label": "OSD duration (ms)",
+        "min": 400,
+        "max": 4000,
+        "step": 100,
+        "defaultValue": 1200
+      },
+      {
+        "key": "showCaps",
+        "type": "boolean",
+        "label": "Track Caps Lock",
+        "defaultValue": true
+      },
+      {
+        "key": "showNum",
+        "type": "boolean",
+        "label": "Track Num Lock",
+        "defaultValue": true
+      },
+      {
+        "key": "onlyWhenActive",
+        "type": "boolean",
+        "label": "Hide inactive indicators",
+        "defaultValue": true
+      },
+      {
+        "key": "style",
+        "type": "string",
+        "label": "Bar label style (icons or text)",
+        "defaultValue": "icons"
+      }
+    ]
+  }
+}

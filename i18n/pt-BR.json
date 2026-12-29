@@ -1,0 +1,21 @@
+{
+  "bar.capsShort": "CAPS",
+  "bar.numShort": "NUM",
+  "osd.capsOn": "Caps Lock ativado",
+  "osd.capsOff": "Caps Lock desativado",
+  "osd.numOn": "Num Lock ativado",
+  "osd.numOff": "Num Lock desativado",
+  "tooltip.capsOn": "Caps Lock ativado",
+  "tooltip.capsOff": "Caps Lock desativado",
+  "tooltip.numOn": "Num Lock ativado",
+  "tooltip.numOff": "Num Lock desativado",
+  "popup.title": "Teclas de bloqueio",
+  "status.on": "Ativado",
+  "status.off": "Desativado",
+  "setting.showOsd": "Alertas na tela",
+  "setting.showOsdDesc": "Exibir OSD nativo ao alternar",
+  "setting.onlyWhenActive": "Ocultar inativos",
+  "setting.onlyWhenActiveDesc": "Mostrar na barra só quando ativados",
+  "setting.textStyle": "Rótulos de texto",
+  "setting.textStyleDesc": "Mostrar CAPS / NUM em vez de ícones"
+}

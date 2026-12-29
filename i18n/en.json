@@ -1,0 +1,21 @@
+{
+  "bar.capsShort": "CAPS",
+  "bar.numShort": "NUM",
+  "osd.capsOn": "Caps Lock ON",
+  "osd.capsOff": "Caps Lock OFF",
+  "osd.numOn": "Num Lock ON",
+  "osd.numOff": "Num Lock OFF",
+  "tooltip.capsOn": "Caps Lock is ON",
+  "tooltip.capsOff": "Caps Lock is OFF",
+  "tooltip.numOn": "Num Lock is ON",
+  "tooltip.numOff": "Num Lock is OFF",
+  "popup.title": "Lock Keys",
+  "status.on": "ON",
+  "status.off": "OFF",
+  "setting.showOsd": "On-screen alerts",
+  "setting.showOsdDesc": "Show native OSD when toggled",
+  "setting.onlyWhenActive": "Hide when inactive",
+  "setting.onlyWhenActiveDesc": "Only show active keys in the bar",
+  "setting.textStyle": "Text labels",
+  "setting.textStyleDesc": "Show CAPS / NUM instead of icons"
+}
